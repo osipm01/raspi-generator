@@ -31,6 +31,12 @@ endif()
 # ============================================================
 set(LIB_SOURCES
     src/dll_main.cpp
+    # Добавьте сюда остальные .cpp файлы логики, если они есть, например:
+    # src/scheduler_core.cpp
+    # src/scheduler_fitness.cpp
+    # src/scheduler_ga.cpp
+    # src/data_parser.cpp
+    # src/csv_import.cpp
 )
 
 set(LIB_HEADERS
@@ -46,10 +52,8 @@ set(LIB_HEADERS
 add_library(scheduler_lib SHARED ${LIB_SOURCES} ${LIB_HEADERS})
 target_include_directories(scheduler_lib PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:include>
 )
-
-# ВАЖНО: НЕ добавляем -static-libgcc к библиотеке!
-# Это вызывает конфликты символов при линковке EXE.
 
 # ============================================================
 # 2. GTK интерфейс (собираем только если найдены зависимости)
@@ -64,13 +68,37 @@ if(BUILD_GUI)
 
     if(GTKMM_FOUND)
         message(STATUS "✅ GTKmm found. GUI will be built.")
-        add_executable(rasp_gui src/gui_main.cpp)
-        target_include_directories(rasp_gui PRIVATE ${GTKMM_INCLUDE_DIRS})
+
+        # НОВЫЕ ФАЙЛЫ GUI
+        set(GUI_SOURCES
+            src/gui_main.cpp               # Содержит только функцию main()
+            src/gui/scheduler_window.cpp   # Реализация класса SchedulerWindow
+        )
+
+        set(GUI_HEADERS
+            include/gui/scheduler_window.h # Заголовок класса SchedulerWindow
+        )
+
+        add_executable(rasp_gui ${GUI_SOURCES} ${GUI_HEADERS})
+
+        # Подключаем и заголовки библиотеки логики, и заголовки GTKmm
+        target_include_directories(rasp_gui PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/include
+            ${GTKMM_INCLUDE_DIRS}
+        )
+
         target_link_directories(rasp_gui PRIVATE ${GTKMM_LIBRARY_DIRS})
         target_link_libraries(rasp_gui PRIVATE scheduler_lib ${GTKMM_LIBRARIES})
         target_compile_options(rasp_gui PRIVATE ${GTKMM_CFLAGS_OTHER})
+
+        # Для Windows: статическая линковка рантайма, чтобы exe был автономным
+        if(WIN32 AND MINGW)
+            target_link_options(rasp_gui PRIVATE -static-libgcc -static-libstdc++ -static)
+        endif()
+
     else()
         message(WARNING "⚠️  GTKmm-3.0 not found. GUI will NOT be built.")
+        message(WARNING "    Установите пакеты: libgtkmm-3.0-dev (Ubuntu/Debian) или gtkmm30 (MSYS2/Arch)")
     endif()
 endif()
 
