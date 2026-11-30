@@ -98,7 +98,10 @@ public:
         std::unordered_map<std::string, std::string> csv_files;
         for (const auto& entry : fs::directory_iterator(dirpath)) {
             if (entry.path().extension() == ".csv") {
-                csv_files[data_parser::normalize(entry.path().stem().string())] = entry.path().string();
+                // C++20: используем u8string() для получения UTF-8
+                // Для C++17 нужно конвертировать из wstring (см. ниже)
+                std::string stem_utf8 = entry.path().stem().u8string();
+                csv_files[data_parser::normalize(stem_utf8)] = entry.path().string();
             }
         }
 
