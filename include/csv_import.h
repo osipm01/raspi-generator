@@ -21,6 +21,24 @@ struct CSVImportResult {
     bool success = false;
 };
 
+inline std::string to_lower_utf8(const std::string& s) {
+    std::string out;
+    for (size_t i = 0; i < s.size(); ) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        if (c < 0x80) { out += static_cast<char>(std::tolower(c)); ++i; continue; }
+        if ((c & 0xE0) == 0xC0 && i + 1 < s.size()) {          // 2-байтные: вся кириллица
+            unsigned cp = ((c & 0x1F) << 6) | (s[i+1] & 0x3F);
+            if (cp >= 0x0410 && cp <= 0x042F) cp += 0x20;      // А..Я -> а..я
+            else if (cp == 0x0401) cp = 0x0451;                // Ё -> ё
+            out += static_cast<char>(0xC0 | (cp >> 6));
+            out += static_cast<char>(0x80 | (cp & 0x3F));
+            i += 2; continue;
+        }
+        out += s[i++];                                          // 3-байтные и т.д. — без изменений
+    }
+    return out;
+}
+
 class CSVImporter {
 private:
     std::vector<std::vector<std::string>> read_csv_file(const std::string& filepath) {
