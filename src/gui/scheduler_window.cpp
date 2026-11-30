@@ -125,10 +125,10 @@ void SchedulerWindow::create_csv_templates(const std::string& dirname) {
     };
 
     std::vector<TemplateFile> files = {
-        {"teachers.csv", "id,name,department\n1,Иванов И.И.,Кафедра информатики\n"},
-        {"groups.csv", "id,name,students_count\n1,ИВТ-101,30\n"},
-        {"rooms.csv", "id,name,building_name,capacity\n1,101,Главный корпус,40\n"},
-        {"lessons.csv", "id,teacher_id,group_id,duration,is_lecture\n1,1,1,2,1\n"}
+        {"Преподаватели.csv", "id,name,department\n1,Иванов И.И.,Кафедра информатики\n"},
+        {"Группы.csv", "id,name,students_count\n1,ИВТ-101,30\n"},
+        {"Аудитории.csv", "id,name,building_name,capacity\n1,101,Главный корпус,40\n"},
+        {"Нагрузка.csv", "id,teacher_id,group_id,duration,is_lecture\n1,1,1,2,1\n"}
     };
 
     for (const auto& file : files) {
