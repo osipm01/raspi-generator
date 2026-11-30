@@ -99,9 +99,8 @@ public:
         for (const auto& entry : fs::directory_iterator(dirpath)) {
             if (entry.path().extension() == ".csv") {
                 // C++20: используем u8string() для получения UTF-8
-                // Для C++17 нужно конвертировать из wstring (см. ниже)
-                std::string stem_utf8 = entry.path().stem().u8string();
-                csv_files[data_parser::normalize(stem_utf8)] = entry.path().string();
+                std::u8string u8s = entry.path().stem().u8string();
+                std::string stem_utf8(u8s.begin(), u8s.end());
             }
         }
 
