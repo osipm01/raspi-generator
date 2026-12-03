@@ -15,19 +15,16 @@ namespace data_parser {
 inline std::string normalize(std::string_view s) {
     std::string result(s);
 
-    // Замена ё на е (в UTF-8 "ё" это 2 байта, "е" это 2 байта)
     size_t pos = 0;
     while ((pos = result.find("ё", pos)) != std::string::npos) {
         result.replace(pos, 2, "е");
         pos += 2;
     }
 
-    // Перевод в нижний регистр (безопасно для UTF-8)
     for (char& c : result) {
         c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     }
 
-    // Сжатие пробелов
     std::string compressed;
     compressed.reserve(result.size());
     bool last_was_space = true;
@@ -49,29 +46,28 @@ inline std::string normalize(std::string_view s) {
 }
 
 // Парсинг предпочтений времени: "Пн 1, Ср 3-4, Пт 2:5" -> {slot: weight}
-inline std::unordered_map<int, int> parse_preferred_slots(
-    const std::string& text, std::vector<std::string>& errors, const std::string& where) {
+inline std::pair<std::unordered_map<int, int>, std::vector<std::string>> parse_preferred_slots(
+    const std::string& text, const std::string& where) {
 
     std::unordered_map<int, int> result;
+    std::vector<std::string> errors;
 
-    // Дни недели
     std::unordered_map<std::string, int> days;
     for (size_t i = 0; i < DAYS; ++i) {
         days[normalize(DAY_NAMES[i])] = static_cast<int>(i);
     }
 
-    // Разделение по запятым и точкам с запятой
-    std::regex part_re(R"([;,])");
+    // Кэшированные регулярки — компилируются один раз.
+    static std::regex part_re(R"([;,])");
+    static std::regex slot_re(R"(([^\d\s]+)\s*(\d+)(?:\s*(\d+))?(?:\s*:\s*(\d))?)");
+
     std::sregex_token_iterator iter(text.begin(), text.end(), part_re, -1);
     std::sregex_token_iterator end;
 
     for (; iter != end; ++iter) {
-        // Явно вызываем .str() для преобразования sub_match в std::string
         std::string part = normalize(iter->str());
         if (part.empty()) continue;
 
-        // Паттерн: день + номер пары (или диапазон) + опциональный вес
-        std::regex slot_re(R"(([^\d\s]+)\s*(\d+)(?:\s*-\s*(\d+))?(?:\s*:\s*(\d))?)");
         std::smatch match;
 
         if (std::regex_match(part, match, slot_re)) {
@@ -100,7 +96,7 @@ inline std::unordered_map<int, int> parse_preferred_slots(
         }
     }
 
-    return result;
+    return {std::move(result), std::move(errors)};
 }
 
 // Парсинг чётности недели
@@ -120,7 +116,7 @@ inline Parity parse_parity(const std::string& text) {
         return Parity::Even;
     }
 
-    return Parity::Both; // По умолчанию
+    return Parity::Both;
 }
 
 // Парсинг типа занятия
@@ -159,7 +155,6 @@ inline std::vector<std::string> split_string(const std::string& s, char delimite
     std::stringstream ss(s);
     std::string item;
     while (std::getline(ss, item, delimiter)) {
-        // Trim (убираем пробелы по краям)
         size_t start = item.find_first_not_of(" \t");
         size_t end = item.find_last_not_of(" \t");
         if (start != std::string::npos) {

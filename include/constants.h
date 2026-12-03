@@ -23,13 +23,12 @@ enum class Parity : int {
     Even = 2
 };
 
-// Аналог PARITY_WEEKS. Возвращаем массив и его реальный размер.
 struct ParityWeeksInfo {
     std::array<int, 2> weeks;
     int size;
 };
 
-inline constexpr ParityWeeksInfo get_parity_weeks(Parity p) {
+inline constexpr ParityWeeksInfo parity_weeks(Parity p) {
     switch (p) {
         case Parity::Both: return { {0, 1}, 2 };
         case Parity::Odd:  return { {0},    1 };
@@ -38,7 +37,7 @@ inline constexpr ParityWeeksInfo get_parity_weeks(Parity p) {
     }
 }
 
-inline constexpr std::string_view get_parity_label(Parity p) {
+inline constexpr std::string_view parity_label(Parity p) {
     switch (p) {
         case Parity::Both: return "Каждая";
         case Parity::Odd:  return "Нечётная";
@@ -47,7 +46,7 @@ inline constexpr std::string_view get_parity_label(Parity p) {
     }
 }
 
-inline constexpr std::string_view get_parity_short(Parity p) {
+inline constexpr std::string_view parity_short(Parity p) {
     switch (p) {
         case Parity::Both: return "";
         case Parity::Odd:  return "[нечёт] ";
@@ -65,7 +64,7 @@ enum class ClassKind {
     Lab
 };
 
-inline constexpr std::string_view get_kind_label(ClassKind k) {
+inline constexpr std::string_view kind_label(ClassKind k) {
     switch (k) {
         case ClassKind::Lecture:  return "Лекция";
         case ClassKind::Practice: return "Практика";
@@ -74,7 +73,7 @@ inline constexpr std::string_view get_kind_label(ClassKind k) {
     }
 }
 
-inline constexpr std::string_view get_kind_short(ClassKind k) {
+inline constexpr std::string_view kind_short(ClassKind k) {
     switch (k) {
         case ClassKind::Lecture:  return "лек.";
         case ClassKind::Practice: return "пр.";
@@ -86,31 +85,31 @@ inline constexpr std::string_view get_kind_short(ClassKind k) {
 // ==========================================================
 // Ансамбли корпусов
 // ==========================================================
-inline constexpr int get_synth_ensemble(int building_id) {
+inline constexpr int building_ensemble_id(int building_id) {
     switch (building_id) {
         case 0: return 0;
         case 1: return 0;
         case 2: return 2;
         case 3: return 3;
         case 4: return 3;
-        default: return -1; // Если ID корпуса не из тестовых данных
+        default: return -1;
     }
 }
 
 // ==========================================================
 // Веса штрафов
 // ==========================================================
-inline constexpr int W_CONFLICT_TEACHER      = 1000;
-inline constexpr int W_CONFLICT_GROUP        = 1000;
-inline constexpr int W_CONFLICT_ROOM         = 1000;
-inline constexpr int W_CAPACITY              = 500;
-inline constexpr int W_COMPUTER              = 900;
-inline constexpr int W_BUILDING_HARD         = 800;
-inline constexpr int W_DIFF_BUILDING_ADJ_T   = 200;
-inline constexpr int W_DIFF_BUILDING_ADJ_G   = 200;
-inline constexpr int W_GROUP_BUILDING_CHANGES= 400;
-inline constexpr int W_PREF_TIME             = 10;
-inline constexpr int W_PREF_BUILDING         = 15;
-inline constexpr int W_GAP                   = 5;
-inline constexpr int W_GAP_BIG               = 150;
-inline constexpr int MAX_GAP                 = 1;
+inline constexpr int conflict_teacher_weight      = 1000;
+inline constexpr int conflict_group_weight        = 1000;
+inline constexpr int conflict_room_weight         = 1000;
+inline constexpr int capacity_weight              = 500;
+inline constexpr int computer_weight              = 900;
+inline constexpr int building_hard_weight         = 800;
+inline constexpr int diff_building_adj_t_weight   = 200;
+inline constexpr int diff_building_adj_g_weight   = 200;
+inline constexpr int group_building_changes_weight= 400;
+inline constexpr int pref_time_weight             = 10;
+inline constexpr int pref_building_weight         = 15;
+inline constexpr int gap_weight                   = 5;
+inline constexpr int gap_big_weight               = 150;
+inline constexpr int max_gap                      = 1;

@@ -21,25 +21,25 @@ void SchedulerWindow::setup_ui() {
     toolbar = Gtk::make_managed<Gtk::Box>(Gtk::ORIENTATION_HORIZONTAL, 5);
     main_box->pack_start(*toolbar, Gtk::PACK_SHRINK);
 
-    btn_template = Gtk::make_managed<Gtk::Button>("📄 Создать шаблон CSV");
-    btn_template->signal_clicked().connect(sigc::mem_fun(*this, &SchedulerWindow::on_generate_template));
-    toolbar->pack_start(*btn_template);
+    template_button = Gtk::make_managed<Gtk::Button>("📄 Создать шаблон CSV");
+    template_button->signal_clicked().connect(sigc::mem_fun(*this, &SchedulerWindow::on_generate_template));
+    toolbar->pack_start(*template_button);
 
-    btn_open = Gtk::make_managed<Gtk::Button>("📂 Открыть папку с CSV");
-    btn_open->signal_clicked().connect(sigc::mem_fun(*this, &SchedulerWindow::on_open_folder));
-    toolbar->pack_start(*btn_open);
+    open_button = Gtk::make_managed<Gtk::Button>("📂 Открыть папку с CSV");
+    open_button->signal_clicked().connect(sigc::mem_fun(*this, &SchedulerWindow::on_open_folder));
+    toolbar->pack_start(*open_button);
 
-    btn_generate = Gtk::make_managed<Gtk::Button>("🎲 Сгенерировать данные");
-    btn_generate->signal_clicked().connect(sigc::mem_fun(*this, &SchedulerWindow::on_generate_data));
-    toolbar->pack_start(*btn_generate);
+    generate_button = Gtk::make_managed<Gtk::Button>("🎲 Сгенерировать данные");
+    generate_button->signal_clicked().connect(sigc::mem_fun(*this, &SchedulerWindow::on_generate_data));
+    toolbar->pack_start(*generate_button);
 
-    btn_run = Gtk::make_managed<Gtk::Button>("▶️ Запустить GA");
-    btn_run->signal_clicked().connect(sigc::mem_fun(*this, &SchedulerWindow::on_run_ga));
-    toolbar->pack_start(*btn_run);
+    run_button = Gtk::make_managed<Gtk::Button>("▶️ Запустить GA");
+    run_button->signal_clicked().connect(sigc::mem_fun(*this, &SchedulerWindow::on_run_ga));
+    toolbar->pack_start(*run_button);
 
-    btn_save = Gtk::make_managed<Gtk::Button>("💾 Сохранить результат");
-    btn_save->signal_clicked().connect(sigc::mem_fun(*this, &SchedulerWindow::on_save_result));
-    toolbar->pack_start(*btn_save);
+    save_button = Gtk::make_managed<Gtk::Button>("💾 Сохранить результат");
+    save_button->signal_clicked().connect(sigc::mem_fun(*this, &SchedulerWindow::on_save_result));
+    toolbar->pack_start(*save_button);
 
     // Разделитель
     main_box->pack_start(*Gtk::make_managed<Gtk::Separator>(), Gtk::PACK_SHRINK);
@@ -51,22 +51,22 @@ void SchedulerWindow::setup_ui() {
     params_box->pack_start(*Gtk::make_managed<Gtk::Label>("<b>Параметры GA:</b>", Gtk::ALIGN_START));
 
     params_box->pack_start(*Gtk::make_managed<Gtk::Label>("Популяция:"));
-    spin_pop = Gtk::make_managed<Gtk::SpinButton>();
-    spin_pop->set_range(10, 500);
-    spin_pop->set_value(60);
-    params_box->pack_start(*spin_pop);
+    population_size_spin = Gtk::make_managed<Gtk::SpinButton>();
+    population_size_spin->set_range(10, 500);
+    population_size_spin->set_value(60);
+    params_box->pack_start(*population_size_spin);
 
     params_box->pack_start(*Gtk::make_managed<Gtk::Label>("Поколения:"));
-    spin_gen = Gtk::make_managed<Gtk::SpinButton>();
-    spin_gen->set_range(10, 1000);
-    spin_gen->set_value(100);
-    params_box->pack_start(*spin_gen);
+    generations_spin = Gtk::make_managed<Gtk::SpinButton>();
+    generations_spin->set_range(10, 1000);
+    generations_spin->set_value(100);
+    params_box->pack_start(*generations_spin);
 
     params_box->pack_start(*Gtk::make_managed<Gtk::Label>("Seed:"));
-    spin_seed = Gtk::make_managed<Gtk::SpinButton>();
-    spin_seed->set_range(0, 999999);
-    spin_seed->set_value(42);
-    params_box->pack_start(*spin_seed);
+    seed_spin = Gtk::make_managed<Gtk::SpinButton>();
+    seed_spin->set_range(0, 999999);
+    seed_spin->set_value(42);
+    params_box->pack_start(*seed_spin);
 
     // Статус бар
     status_label = Gtk::make_managed<Gtk::Label>("Готов к работе. Выберите папку с CSV или сгенерируйте данные.");
@@ -227,9 +227,9 @@ void SchedulerWindow::on_run_ga() {
         return;
     }
 
-    int pop_size = static_cast<int>(spin_pop->get_value());
-    int generations = static_cast<int>(spin_gen->get_value());
-    unsigned int seed = static_cast<unsigned int>(spin_seed->get_value());
+    int pop_size = static_cast<int>(population_size_spin->get_value());
+    int generations = static_cast<int>(generations_spin->get_value());
+    unsigned int seed = static_cast<unsigned int>(seed_spin->get_value());
 
     is_running = true;
     status_label->set_text("⏳ Запуск генетического алгоритма... (это может занять время)");
@@ -282,6 +282,7 @@ void SchedulerWindow::on_run_ga() {
 
 void SchedulerWindow::update_results(const GAResult& ga_res) {
     tree_store->clear();
+    SchedulerContext ctx(teachers, groups, rooms, lessons);
 
     for (size_t i = 0; i < best_schedule.size(); ++i) {
         auto row = *(tree_store->append());
@@ -289,19 +290,19 @@ void SchedulerWindow::update_results(const GAResult& ga_res) {
         row[columns.col_teacher] = Glib::ustring(teachers[lessons[i].teacher_id].name);
 
         Glib::ustring groups_str;
-        for (int gid : lessons[i].get_group_ids()) {
+        for (int gid : lessons[i].group_ids()) {
             if (!groups_str.empty()) groups_str += ", ";
             groups_str += groups[gid].name;
         }
         row[columns.col_group] = groups_str;
 
-        int slot = best_schedule[i].first;
-        int room_id = best_schedule[i].second;
+        int slot = best_schedule[i].slot;
+        int room_id = best_schedule[i].room_id;
 
         row[columns.col_slot] = slot;
         row[columns.col_room] = Glib::ustring(rooms[room_id].name);
-        row[columns.col_day] = Glib::ustring(std::string(DAY_NAMES[slot_day(slot)]));
-        row[columns.col_time] = Glib::ustring::compose("%1 пара", slot_time(slot) + 1);
+        row[columns.col_day] = Glib::ustring(std::string(DAY_NAMES[slot_day(ctx, slot)]));
+        row[columns.col_time] = Glib::ustring::compose("%1 пара", slot_time(ctx, slot) + 1);
     }
 
     status_label->set_text(
@@ -337,21 +338,21 @@ void SchedulerWindow::save_to_csv(const std::string& filename) {
         return;
     }
 
+    SchedulerContext ctx(teachers, groups, rooms, lessons);
+
     file << "ID,Преподаватель,Группа,День,Время(пара),Аудитория,Корпус\n";
 
     for (size_t i = 0; i < best_schedule.size(); ++i) {
-        int slot = best_schedule[i].first;
-        int room_id = best_schedule[i].second;
+        int slot = best_schedule[i].slot;
+        int room_id = best_schedule[i].room_id;
         const auto& lesson = lessons[i];
         const auto& room = rooms[room_id];
 
-        // Примечание: убедитесь, что lessons[i].group_id существует,
-        // или используйте цикл по get_group_ids(), как в update_results
         file << i << ","
              << teachers[lesson.teacher_id].name << ","
              << groups[lesson.group_id].name << ","
-             << DAY_NAMES[slot_day(slot)] << ","
-             << (slot_time(slot) + 1) << ","
+             << DAY_NAMES[slot_day(ctx, slot)] << ","
+             << (slot_time(ctx, slot) + 1) << ","
              << room.name << ","
              << room.building_name << "\n";
     }

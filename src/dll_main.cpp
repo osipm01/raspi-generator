@@ -36,8 +36,8 @@ ScheduleResult* run_scheduler_from_csv(const char* dirpath,
     result->conflicts = ga_res.best_stats.conflicts;
 
     for (size_t i = 0; i < ga_res.best_individual.size(); ++i) {
-        result->data[i * 2] = ga_res.best_individual[i].first;
-        result->data[i * 2 + 1] = ga_res.best_individual[i].second;
+        result->data[i * 2] = ga_res.best_individual[i].slot;
+        result->data[i * 2 + 1] = ga_res.best_individual[i].room_id;
     }
 
     return result;

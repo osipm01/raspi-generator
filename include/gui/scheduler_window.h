@@ -3,12 +3,9 @@
 #include <gtkmm.h>
 #include <string>
 #include <vector>
-#include <thread>
 #include <atomic>
 #include <filesystem>
 
-// Предполагается, что эти заголовки содержат определения Teacher, Group, Room, Lesson,
-// Individual, SchedulerContext, GAResult, DAY_NAMES, slot_day, slot_time и т.д.
 #include "scheduler_ga.h"
 #include "csv_import.h"
 
@@ -21,16 +18,16 @@ private:
     // --- UI Компоненты ---
     Gtk::Box* main_box;
     Gtk::Box* toolbar;
-    Gtk::Button* btn_open;
-    Gtk::Button* btn_generate;
-    Gtk::Button* btn_run;
-    Gtk::Button* btn_save;
-    Gtk::Button* btn_template; // Новая кнопка для создания шаблона
+    Gtk::Button* open_button;
+    Gtk::Button* generate_button;
+    Gtk::Button* run_button;
+    Gtk::Button* save_button;
+    Gtk::Button* template_button;
 
     Gtk::Box* params_box;
-    Gtk::SpinButton* spin_pop;
-    Gtk::SpinButton* spin_gen;
-    Gtk::SpinButton* spin_seed;
+    Gtk::SpinButton* population_size_spin;
+    Gtk::SpinButton* generations_spin;
+    Gtk::SpinButton* seed_spin;
 
     Gtk::Label* status_label;
     Gtk::ProgressBar* progress_bar;
@@ -43,21 +40,21 @@ private:
     class ModelColumns : public Gtk::TreeModel::ColumnRecord {
     public:
         ModelColumns() {
-            add(col_id);
-            add(col_teacher);
-            add(col_group);
-            add(col_slot);
-            add(col_room);
-            add(col_day);
-            add(col_time);
+            add(id);
+            add(teacher);
+            add(group);
+            add(slot);
+            add(room);
+            add(day);
+            add(time);
         }
-        Gtk::TreeModelColumn<int> col_id;
-        Gtk::TreeModelColumn<Glib::ustring> col_teacher;
-        Gtk::TreeModelColumn<Glib::ustring> col_group;
-        Gtk::TreeModelColumn<int> col_slot;
-        Gtk::TreeModelColumn<Glib::ustring> col_room;
-        Gtk::TreeModelColumn<Glib::ustring> col_day;
-        Gtk::TreeModelColumn<Glib::ustring> col_time;
+        Gtk::TreeModelColumn<int> id;
+        Gtk::TreeModelColumn<Glib::ustring> teacher;
+        Gtk::TreeModelColumn<Glib::ustring> group;
+        Gtk::TreeModelColumn<int> slot;
+        Gtk::TreeModelColumn<Glib::ustring> room;
+        Gtk::TreeModelColumn<Glib::ustring> day;
+        Gtk::TreeModelColumn<Glib::ustring> time;
     } columns;
 
     // --- Данные предметной области ---
@@ -70,14 +67,14 @@ private:
 
     // --- Состояние ---
     std::atomic<bool> is_running{false};
-    sigc::connection progress_pulse_conn; // Для анимации прогресс-бара
+    sigc::connection progress_pulse_conn;
 
     // --- Методы ---
     void setup_ui();
 
     // Обработчики событий
     void on_open_folder();
-    void on_generate_template(); // НОВОЕ: Генерация шаблонов CSV
+    void on_generate_template();
     void on_generate_data();
     void on_run_ga();
     void on_save_result();

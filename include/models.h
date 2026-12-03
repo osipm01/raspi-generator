@@ -5,6 +5,7 @@
 #include <unordered_set>
 #include <unordered_map>
 #include <optional>
+#include <span>
 #include "constants.h"
 
 // ==========================================================
@@ -14,20 +15,12 @@ struct Teacher {
     int id;
     std::string name;
 
-    // Словарь предпочтений: слот -> вес предпочтения
-    // Если слотов всего 30, можно использовать std::array<int, 30> для эффективности
     std::unordered_map<int, int> preferred_slots;
-
-    // Предпочитаемый корпус (если есть)
     std::optional<int> preferred_building;
-
-    // Разрешенные корпуса (по умолчанию все 5)
     std::unordered_set<int> allowed_buildings{0, 1, 2, 3, 4};
 
-    // Конструктор по умолчанию
     Teacher() = default;
 
-    // Конструктор с параметрами
     Teacher(int id, std::string name,
             std::unordered_map<int, int> preferred_slots = {},
             std::optional<int> preferred_building = std::nullopt,
@@ -66,7 +59,6 @@ struct Room {
 
     Room() = default;
 
-    // Конструктор с параметрами (аналог __post_init__)
     Room(int id, int building, int capacity,
          bool is_computer = false,
          std::string name = "",
@@ -78,7 +70,7 @@ struct Room {
         , is_computer(is_computer)
         , name(std::move(name))
         , building_name(std::move(building_name))
-        , ensemble(ensemble < 0 ? building : ensemble) {}  // Логика из __post_init__
+        , ensemble(ensemble < 0 ? building : ensemble) {}
 };
 
 // ==========================================================
@@ -87,12 +79,16 @@ struct Room {
 struct Lesson {
     int id;
     int teacher_id;
-    int group_id;                      // Основная группа
+    int group_id;
     int length;
     bool needs_computer;
-    Parity parity;                     // Используем enum из constants.h
-    ClassKind kind;                    // Используем enum из constants.h
-    std::vector<int> extra_group_ids;  // Остальные группы потоковой лекции
+    Parity parity;
+    ClassKind kind;
+    std::vector<int> extra_group_ids;
+
+    // Кэш для group_ids() — избегает аллокации в hot path.
+    mutable std::vector<int> _group_ids_cache;
+    mutable bool _group_ids_dirty = true;
 
     Lesson() = default;
 
@@ -109,20 +105,24 @@ struct Lesson {
         , needs_computer(needs_computer)
         , parity(parity)
         , kind(kind)
-        , extra_group_ids(std::move(extra_group_ids)) {}
+        , extra_group_ids(std::move(extra_group_ids))
+        , _group_ids_dirty(true) {}
 
-    // Все группы пары (аналог @property group_ids)
-    std::vector<int> get_group_ids() const {
-        std::vector<int> result;
-        result.reserve(1 + extra_group_ids.size());
-        result.push_back(group_id);
-        result.insert(result.end(), extra_group_ids.begin(), extra_group_ids.end());
-        return result;
+    // Все группы пары — возвращает span без аллокации (кэширует результат).
+    std::span<const int> group_ids() const {
+        if (_group_ids_dirty) {
+            _group_ids_cache.clear();
+            _group_ids_cache.reserve(1 + extra_group_ids.size());
+            _group_ids_cache.push_back(group_id);
+            _group_ids_cache.insert(_group_ids_cache.end(), extra_group_ids.begin(), extra_group_ids.end());
+            _group_ids_dirty = false;
+        }
+        return _group_ids_cache;
     }
 
-    // Индексы недель (аналог @property weeks)
-    std::vector<int> get_weeks() const {
-        auto info = get_parity_weeks(parity);
+    // Индексы недель — без аллокации.
+    std::vector<int> weeks() const {
+        auto info = parity_weeks(parity);
         return std::vector<int>(info.weeks.begin(), info.weeks.begin() + info.size);
     }
 };

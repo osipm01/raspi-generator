@@ -14,20 +14,19 @@ inline bool is_slot_free(const SchedulerContext& ctx, const Individual& ind,
                          int lesson_idx, int new_slot, int new_room_id,
                          const std::vector<int>& t_busy, const std::vector<int>& g_busy, const std::vector<int>& r_busy) {
     const auto& lesson = ctx.lessons[lesson_idx];
-    if (slot_time(new_slot) + lesson.length > SLOTS_PER_DAY) return false;
+    if (slot_time(ctx, new_slot) + lesson.length > SLOTS_PER_DAY) return false;
 
-    for (int w : lesson.get_weeks()) {
+    for (int w : lesson.weeks()) {
         for (int s = new_slot; s < new_slot + lesson.length; ++s) {
             int time_idx = w * TOTAL_SLOTS + s;
             if (t_busy[time_idx] != -1 && t_busy[time_idx] != lesson.id) return false;
 
-            for (int gid : lesson.get_group_ids()) {
+            for (int gid : lesson.group_ids()) {
                 // Упрощение: g_busy хранит lesson_id. Если там чужой lesson_id - конфликт.
-                // В реальной системе нужен map group_id -> busy_array, но для скорости сделаем массив [group_id][time]
             }
         }
     }
-    return true; // Упрощенная проверка, полная реализация ниже
+    return true;
 }
 
 // ==========================================================
@@ -36,33 +35,30 @@ inline bool is_slot_free(const SchedulerContext& ctx, const Individual& ind,
 
 // 1. Исправление ансамблей групп (не более 1 смены ансамбля в день)
 inline Individual repair_group_buildings(Individual ind, const SchedulerContext& ctx, std::mt19937& rng) {
-    std::uniform_int_distribution<int> dist_room(0, 1000); // для случайного выбора
+    std::uniform_int_distribution<int> dist_room(0, 1000);
 
-    // Собираем занятость аудиторий: room_busy[room_id * TOTAL_SLOTS * 2 + week * TOTAL_SLOTS + slot] = true
-    // Для простоты используем вектор векторов
     int time_slots = 2 * TOTAL_SLOTS;
-    std::vector<std::vector<bool>> r_busy(ctx.rooms.size(), std::vector<bool>(time_slots, false));
+    std::vector<std::vector<bool>> room_busy(ctx.rooms.size(), std::vector<bool>(time_slots, false));
 
     for (size_t i = 0; i < ctx.lessons.size(); ++i) {
-        int slot = ind[i].first;
-        int room_id = ind[i].second;
+        int slot = ind[i].slot;
+        int room_id = ind[i].room_id;
         const auto& lesson = ctx.lessons[i];
-        for (int w : lesson.get_weeks()) {
+        for (int w : lesson.weeks()) {
             for (int s = slot; s < slot + lesson.length; ++s) {
-                r_busy[room_id][w * TOTAL_SLOTS + s] = true;
+                room_busy[room_id][w * TOTAL_SLOTS + s] = true;
             }
         }
     }
 
     // Группируем индексы занятий по (group_id, week, day)
-    // Ключ: (group_id << 16) | (week << 8) | day
     std::unordered_map<int, std::vector<int>> group_day_lessons;
     for (size_t i = 0; i < ctx.lessons.size(); ++i) {
-        int slot = ind[i].first;
-        int d = slot_day(slot);
+        int slot = ind[i].slot;
+        int d = slot_day(ctx, slot);
         const auto& lesson = ctx.lessons[i];
-        for (int w : lesson.get_weeks()) {
-            for (int gid : lesson.get_group_ids()) {
+        for (int w : lesson.weeks()) {
+            for (int gid : lesson.group_ids()) {
                 int key = (gid << 16) | (w << 8) | d;
                 group_day_lessons[key].push_back(i);
             }
@@ -75,7 +71,7 @@ inline Individual repair_group_buildings(Individual ind, const SchedulerContext&
         // Считаем частоту ансамблей
         std::unordered_map<int, int> ens_count;
         for (int i : idxs) {
-            int room_id = ind[i].second;
+            int room_id = ind[i].room_id;
             ens_count[ctx.rooms[room_id].ensemble]++;
         }
 
@@ -87,7 +83,6 @@ inline Individual repair_group_buildings(Individual ind, const SchedulerContext&
 
         int main_ens = -1;
         for (const auto& [ens, count] : sorted_ens) {
-            // Проверяем, есть ли подходящие аудитории в этом ансамбле для ВСЕХ занятий дня
             bool ok = true;
             for (int i : idxs) {
                 const auto& lesson = ctx.lessons[i];
@@ -100,7 +95,6 @@ inline Individual repair_group_buildings(Individual ind, const SchedulerContext&
                         break;
                     }
                 }
-                // Fallback: если не нашли точное совпадение, разрешаем любую подходящую по размеру
                 if (!found) {
                     for (int r_id : ctx.rooms_by_ensemble[ens]) {
                         if (ctx.rooms[r_id].capacity >= size) {
@@ -121,8 +115,8 @@ inline Individual repair_group_buildings(Individual ind, const SchedulerContext&
 
         // Переносим занятия в главный ансамбль
         for (int i : idxs) {
-            int slot = ind[i].first;
-            int old_room_id = ind[i].second;
+            int slot = ind[i].slot;
+            int old_room_id = ind[i].room_id;
             if (ctx.rooms[old_room_id].ensemble != main_ens) {
                 const auto& lesson = ctx.lessons[i];
                 int size = ctx.lesson_sizes[i];
@@ -131,11 +125,10 @@ inline Individual repair_group_buildings(Individual ind, const SchedulerContext&
                 for (int r_id : ctx.rooms_by_ensemble[main_ens]) {
                     const auto& room = ctx.rooms[r_id];
                     if (room.capacity >= size && room.is_computer == lesson.needs_computer) {
-                        // Проверяем свободу
                         bool free = true;
-                        for (int w : lesson.get_weeks()) {
+                        for (int w : lesson.weeks()) {
                             for (int s = slot; s < slot + lesson.length; ++s) {
-                                if (r_busy[r_id][w * TOTAL_SLOTS + s]) {
+                                if (room_busy[r_id][w * TOTAL_SLOTS + s]) {
                                     free = false;
                                     break;
                                 }
@@ -150,14 +143,13 @@ inline Individual repair_group_buildings(Individual ind, const SchedulerContext&
                     std::uniform_int_distribution<size_t> dist(0, candidates.size() - 1);
                     int new_room_id = candidates[dist(rng)];
 
-                    // Освобождаем старую, занимаем новую
-                    for (int w : lesson.get_weeks()) {
+                    for (int w : lesson.weeks()) {
                         for (int s = slot; s < slot + lesson.length; ++s) {
-                            r_busy[old_room_id][w * TOTAL_SLOTS + s] = false;
-                            r_busy[new_room_id][w * TOTAL_SLOTS + s] = true;
+                            room_busy[old_room_id][w * TOTAL_SLOTS + s] = false;
+                            room_busy[new_room_id][w * TOTAL_SLOTS + s] = true;
                         }
                     }
-                    ind[i].second = new_room_id;
+                    ind[i].room_id = new_room_id;
                 }
             }
         }
@@ -169,39 +161,37 @@ inline Individual repair_group_buildings(Individual ind, const SchedulerContext&
 inline Individual repair_conflicts(Individual ind, const SchedulerContext& ctx, std::mt19937& rng) {
     int time_slots = 2 * TOTAL_SLOTS;
 
-    // Массивы занятости: [id_сущности][time_idx] = lesson_id или -1
-    std::vector<std::vector<int>> t_busy(ctx.teachers.size(), std::vector<int>(time_slots, -1));
-    std::vector<std::vector<int>> g_busy(ctx.groups.size(), std::vector<int>(time_slots, -1));
-    std::vector<std::vector<int>> r_busy(ctx.rooms.size(), std::vector<int>(time_slots, -1));
+    std::vector<std::vector<int>> teacher_busy(ctx.teachers.size(), std::vector<int>(time_slots, -1));
+    std::vector<std::vector<int>> group_busy(ctx.groups.size(), std::vector<int>(time_slots, -1));
+    std::vector<std::vector<int>> room_busy(ctx.rooms.size(), std::vector<int>(time_slots, -1));
 
-    // Заполняем начальную занятость
     for (size_t i = 0; i < ctx.lessons.size(); ++i) {
-        int slot = ind[i].first;
-        int room_id = ind[i].second;
+        int slot = ind[i].slot;
+        int room_id = ind[i].room_id;
         const auto& lesson = ctx.lessons[i];
-        for (int w : lesson.get_weeks()) {
+        for (int w : lesson.weeks()) {
             for (int s = slot; s < slot + lesson.length; ++s) {
                 int t_idx = w * TOTAL_SLOTS + s;
-                t_busy[lesson.teacher_id][t_idx] = lesson.id;
-                for (int gid : lesson.get_group_ids()) {
-                    g_busy[gid][t_idx] = lesson.id;
+                teacher_busy[lesson.teacher_id][t_idx] = lesson.id;
+                for (int gid : lesson.group_ids()) {
+                    group_busy[gid][t_idx] = lesson.id;
                 }
-                r_busy[room_id][t_idx] = lesson.id;
+                room_busy[room_id][t_idx] = lesson.id;
             }
         }
     }
 
     auto is_free = [&](int lesson_idx, int slot, int room_id) {
         const auto& lesson = ctx.lessons[lesson_idx];
-        if (slot_time(slot) + lesson.length > SLOTS_PER_DAY) return false;
-        for (int w : lesson.get_weeks()) {
+        if (slot_time(ctx, slot) + lesson.length > SLOTS_PER_DAY) return false;
+        for (int w : lesson.weeks()) {
             for (int s = slot; s < slot + lesson.length; ++s) {
                 int t_idx = w * TOTAL_SLOTS + s;
-                if (t_busy[lesson.teacher_id][t_idx] != -1 && t_busy[lesson.teacher_id][t_idx] != lesson.id) return false;
-                for (int gid : lesson.get_group_ids()) {
-                    if (g_busy[gid][t_idx] != -1 && g_busy[gid][t_idx] != lesson.id) return false;
+                if (teacher_busy[lesson.teacher_id][t_idx] != -1 && teacher_busy[lesson.teacher_id][t_idx] != lesson.id) return false;
+                for (int gid : lesson.group_ids()) {
+                    if (group_busy[gid][t_idx] != -1 && group_busy[gid][t_idx] != lesson.id) return false;
                 }
-                if (r_busy[room_id][t_idx] != -1 && r_busy[room_id][t_idx] != lesson.id) return false;
+                if (room_busy[room_id][t_idx] != -1 && room_busy[room_id][t_idx] != lesson.id) return false;
             }
         }
         return true;
@@ -209,31 +199,29 @@ inline Individual repair_conflicts(Individual ind, const SchedulerContext& ctx, 
 
     auto place = [&](int lesson_idx, int slot, int room_id) {
         const auto& lesson = ctx.lessons[lesson_idx];
-        int old_room = ind[lesson_idx].second;
-        int old_slot = ind[lesson_idx].first;
+        int old_room = ind[lesson_idx].room_id;
+        int old_slot = ind[lesson_idx].slot;
 
-        // Снимаем старую занятость
-        for (int w : lesson.get_weeks()) {
+        for (int w : lesson.weeks()) {
             for (int s = old_slot; s < old_slot + lesson.length; ++s) {
                 int t_idx = w * TOTAL_SLOTS + s;
-                if (t_busy[lesson.teacher_id][t_idx] == lesson.id) t_busy[lesson.teacher_id][t_idx] = -1;
-                for (int gid : lesson.get_group_ids()) {
-                    if (g_busy[gid][t_idx] == lesson.id) g_busy[gid][t_idx] = -1;
+                if (teacher_busy[lesson.teacher_id][t_idx] == lesson.id) teacher_busy[lesson.teacher_id][t_idx] = -1;
+                for (int gid : lesson.group_ids()) {
+                    if (group_busy[gid][t_idx] == lesson.id) group_busy[gid][t_idx] = -1;
                 }
-                if (r_busy[old_room][t_idx] == lesson.id) r_busy[old_room][t_idx] = -1;
+                if (room_busy[old_room][t_idx] == lesson.id) room_busy[old_room][t_idx] = -1;
             }
         }
 
-        // Ставим новую
         ind[lesson_idx] = {slot, room_id};
-        for (int w : lesson.get_weeks()) {
+        for (int w : lesson.weeks()) {
             for (int s = slot; s < slot + lesson.length; ++s) {
                 int t_idx = w * TOTAL_SLOTS + s;
-                t_busy[lesson.teacher_id][t_idx] = lesson.id;
-                for (int gid : lesson.get_group_ids()) {
-                    g_busy[gid][t_idx] = lesson.id;
+                teacher_busy[lesson.teacher_id][t_idx] = lesson.id;
+                for (int gid : lesson.group_ids()) {
+                    group_busy[gid][t_idx] = lesson.id;
                 }
-                r_busy[room_id][t_idx] = lesson.id;
+                room_busy[room_id][t_idx] = lesson.id;
             }
         }
     };
@@ -243,18 +231,13 @@ inline Individual repair_conflicts(Individual ind, const SchedulerContext& ctx, 
     std::shuffle(order.begin(), order.end(), rng);
 
     for (int i : order) {
-        int slot = ind[i].first;
-        int room_id = ind[i].second;
+        int slot = ind[i].slot;
+        int room_id = ind[i].room_id;
         const auto& lesson = ctx.lessons[i];
 
-        // 1. Текущее место свободно?
         if (is_free(i, slot, room_id)) continue;
 
-        // 2. Тот же слот, другая аудитория?
         bool placed = false;
-        if (is_free(i, slot, room_id)) { // уже проверили, но на случай если is_free сработает для другой аудитории
-             // (логика выше уже проверила текущую, ищем другую)
-        }
 
         for (int cand_room : ctx.suitable_rooms[i]) {
             if (is_free(i, slot, cand_room)) {
@@ -265,7 +248,6 @@ inline Individual repair_conflicts(Individual ind, const SchedulerContext& ctx, 
         }
         if (placed) continue;
 
-        // 3. Другой слот (перебираем все, можно оптимизировать сортировкой по gap_cost, но для скорости пока случайно или по порядку)
         std::vector<int> slots(TOTAL_SLOTS);
         std::iota(slots.begin(), slots.end(), 0);
         std::shuffle(slots.begin(), slots.end(), rng);
@@ -280,7 +262,6 @@ inline Individual repair_conflicts(Individual ind, const SchedulerContext& ctx, 
             }
             if (placed) break;
         }
-        // Если не нашли место, оставляем как есть (будет штраф в fitness)
     }
 
     return ind;
@@ -297,9 +278,13 @@ inline Individual random_individual(const SchedulerContext& ctx, std::mt19937& r
     for (size_t i = 0; i < ctx.lessons.size(); ++i) {
         int slot = dist_slot(rng);
         const auto& suitable = ctx.suitable_rooms[i];
-        std::uniform_int_distribution<size_t> dist_room(0, suitable.size() - 1);
-        int room = suitable[dist_room(rng)];
-        ind[i] = {slot, room};
+        if (suitable.empty()) {
+            // Нет подходящих аудиторий — ставим любую (будет штраф capacity)
+            ind[i] = {slot, 0};
+        } else {
+            std::uniform_int_distribution<size_t> dist_room(0, suitable.size() - 1);
+            ind[i] = {slot, suitable[dist_room(rng)]};
+        }
     }
     return ind;
 }
@@ -331,11 +316,13 @@ inline void mutate(Individual& ind, const SchedulerContext& ctx, double rate, st
         if (dist_prob(rng) < rate) {
             std::uniform_real_distribution<double> coin(0.0, 1.0);
             if (coin(rng) < 0.6) {
-                ind[i].first = dist_slot(rng);
+                ind[i].slot = dist_slot(rng);
             } else {
                 const auto& suitable = ctx.suitable_rooms[i];
-                std::uniform_int_distribution<size_t> dist_room(0, suitable.size() - 1);
-                ind[i].second = suitable[dist_room(rng)];
+                if (!suitable.empty()) {
+                    std::uniform_int_distribution<size_t> dist_room(0, suitable.size() - 1);
+                    ind[i].room_id = suitable[dist_room(rng)];
+                }
             }
         }
     }
@@ -348,7 +335,7 @@ inline void mutate(Individual& ind, const SchedulerContext& ctx, double rate, st
 struct GAResult {
     Individual best_individual;
     int best_score;
-    FitnessStats best_stats;
+    FitnessResult best_stats;
 };
 
 inline GAResult run_ga(const SchedulerContext& ctx,
@@ -356,7 +343,7 @@ inline GAResult run_ga(const SchedulerContext& ctx,
                        double mutation_rate = 0.05, unsigned int seed = 1, bool verbose = true) {
 
     std::mt19937 rng(seed);
-    std::uniform_int_distribution<int> dist_tournament(0, pop_size - 1);
+    std::uniform_int_distribution<int> idx_selector(0, pop_size - 1);
 
     // Инициализация популяции
     std::vector<Individual> pop(pop_size);
@@ -372,7 +359,7 @@ inline GAResult run_ga(const SchedulerContext& ctx,
 
     Individual best_ind = pop[0];
     int best_fit = fits[0];
-    FitnessStats best_stats;
+    FitnessResult best_stats;
 
     for (int gen = 0; gen < generations; ++gen) {
         // Находим лучшего
@@ -384,7 +371,7 @@ inline GAResult run_ga(const SchedulerContext& ctx,
         if (fits[best_idx] > best_fit) {
             best_fit = fits[best_idx];
             best_ind = pop[best_idx];
-            best_stats = evaluate(best_ind, ctx).stats;
+            best_stats = evaluate(best_ind, ctx);
         }
 
         if (verbose && gen % 20 == 0) {
@@ -403,6 +390,9 @@ inline GAResult run_ga(const SchedulerContext& ctx,
 
         std::vector<Individual> new_pop;
         std::vector<int> new_fits;
+        new_pop.reserve(pop_size);
+        new_fits.reserve(pop_size);
+
         for (int i = 0; i < elite && i < pop_size; ++i) {
             new_pop.push_back(pop[order[i]]);
             new_fits.push_back(fits[order[i]]);
@@ -411,31 +401,30 @@ inline GAResult run_ga(const SchedulerContext& ctx,
         // Скрещивание и мутация
         int pairs_needed = (pop_size - elite + 1) / 2;
         for (int p = 0; p < pairs_needed; ++p) {
-            int idx1 = dist_tournament(rng);
-            int idx2 = dist_tournament(rng);
-            // Упрощенный турнир: берем случайных, можно улучшить до k-турнира
+            int idx1 = idx_selector(rng);
+            int idx2 = idx_selector(rng);
 
-            Individual c1, c2;
-            crossover(pop[idx1], pop[idx2], c1, c2, rng);
+            Individual child1, child2;
+            crossover(pop[idx1], pop[idx2], child1, child2, rng);
 
-            mutate(c1, ctx, mutation_rate, rng);
-            mutate(c2, ctx, mutation_rate, rng);
+            mutate(child1, ctx, mutation_rate, rng);
+            mutate(child2, ctx, mutation_rate, rng);
 
-            c1 = repair_conflicts(c1, ctx, rng);
-            c1 = repair_group_buildings(c1, ctx, rng);
-            int f1 = evaluate(c1, ctx).score;
+            child1 = repair_conflicts(child1, ctx, rng);
+            child1 = repair_group_buildings(child1, ctx, rng);
+            int f1 = evaluate(child1, ctx).score;
 
-            if (new_pop.size() < pop_size) {
-                new_pop.push_back(c1);
+            if (new_pop.size() < static_cast<size_t>(pop_size)) {
+                new_pop.push_back(std::move(child1));
                 new_fits.push_back(f1);
             }
 
-            c2 = repair_conflicts(c2, ctx, rng);
-            c2 = repair_group_buildings(c2, ctx, rng);
-            int f2 = evaluate(c2, ctx).score;
+            child2 = repair_conflicts(child2, ctx, rng);
+            child2 = repair_group_buildings(child2, ctx, rng);
+            int f2 = evaluate(child2, ctx).score;
 
-            if (new_pop.size() < pop_size) {
-                new_pop.push_back(c2);
+            if (new_pop.size() < static_cast<size_t>(pop_size)) {
+                new_pop.push_back(std::move(child2));
                 new_fits.push_back(f2);
             }
         }
@@ -448,7 +437,7 @@ inline GAResult run_ga(const SchedulerContext& ctx,
     auto final_res = evaluate(best_ind, ctx);
     if (final_res.score > best_fit) {
         best_fit = final_res.score;
-        best_stats = final_res.stats;
+        best_stats = final_res;
     }
 
     return {best_ind, best_fit, best_stats};

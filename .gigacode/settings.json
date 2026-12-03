@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mkdir *)",
+      "Bash(cmake *)",
+      "Bash(make *)",
+      "Bash(./rasp_cli)"
+    ]
+  },
+  "$version": 4
+}
