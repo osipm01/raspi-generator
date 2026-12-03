@@ -86,13 +86,13 @@ void SchedulerWindow::setup_ui() {
     tree_store = Gtk::TreeStore::create(columns);
     tree_view = Gtk::make_managed<Gtk::TreeView>(tree_store);
 
-    tree_view->append_column("ID", columns.col_id);
-    tree_view->append_column("Преподаватель", columns.col_teacher);
-    tree_view->append_column("Группа(ы)", columns.col_group);
-    tree_view->append_column("Слот", columns.col_slot);
-    tree_view->append_column("Аудитория", columns.col_room);
-    tree_view->append_column("День", columns.col_day);
-    tree_view->append_column("Время", columns.col_time);
+    tree_view->append_column("ID", columns.id);
+    tree_view->append_column("Преподаватель", columns.teacher);
+    tree_view->append_column("Группа(ы)", columns.group);
+    tree_view->append_column("Слот", columns.slot);
+    tree_view->append_column("Аудитория", columns.room);
+    tree_view->append_column("День", columns.day);
+    tree_view->append_column("Время", columns.time);
 
     scrolled->add(*tree_view);
 }
@@ -286,23 +286,23 @@ void SchedulerWindow::update_results(const GAResult& ga_res) {
 
     for (size_t i = 0; i < best_schedule.size(); ++i) {
         auto row = *(tree_store->append());
-        row[columns.col_id] = static_cast<int>(i);
-        row[columns.col_teacher] = Glib::ustring(teachers[lessons[i].teacher_id].name);
+        row[columns.id] = static_cast<int>(i);
+        row[columns.teacher] = Glib::ustring(teachers[lessons[i].teacher_id].name);
 
         Glib::ustring groups_str;
         for (int gid : lessons[i].group_ids()) {
             if (!groups_str.empty()) groups_str += ", ";
             groups_str += groups[gid].name;
         }
-        row[columns.col_group] = groups_str;
+        row[columns.group] = groups_str;
 
         int slot = best_schedule[i].slot;
         int room_id = best_schedule[i].room_id;
 
-        row[columns.col_slot] = slot;
-        row[columns.col_room] = Glib::ustring(rooms[room_id].name);
-        row[columns.col_day] = Glib::ustring(std::string(DAY_NAMES[slot_day(ctx, slot)]));
-        row[columns.col_time] = Glib::ustring::compose("%1 пара", slot_time(ctx, slot) + 1);
+        row[columns.slot] = slot;
+        row[columns.room] = Glib::ustring(rooms[room_id].name);
+        row[columns.day] = Glib::ustring(std::string(DAY_NAMES[slot_day(ctx, slot)]));
+        row[columns.time] = Glib::ustring::compose("%1 пара", slot_time(ctx, slot) + 1);
     }
 
     status_label->set_text(
