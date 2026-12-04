@@ -4,7 +4,11 @@
       "Bash(mkdir *)",
       "Bash(cmake *)",
       "Bash(make *)",
-      "Bash(./rasp_cli)"
+      "Bash(./rasp_cli)",
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(git add *)",
+      "Bash(git commit *)"
     ]
   },
   "$version": 4
