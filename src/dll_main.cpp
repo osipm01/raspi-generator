@@ -20,7 +20,7 @@ ScheduleResult* run_scheduler_from_csv(const char* dirpath,
                                        int pop_size, int generations,
                                        unsigned int seed) {
     // Вызываем правильную функцию из csv_import.h
-    auto data = import_from_csv_dir(std::string(dirpath));
+    auto data = csv_import::import_from_csv_dir(std::string(dirpath));
 
     if (!data.success) {
         return nullptr;

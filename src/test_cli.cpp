@@ -9,7 +9,7 @@ int main(int argc, char* argv[]) {
     if (argc > 1) {
         std::string dir = argv[1];
         std::cout << "Загрузка данных из: " << dir << std::endl;
-        auto data = import_from_csv_dir(dir);
+        auto data = csv_import::import_from_csv_dir(dir);
 
         if (!data.success) {
             std::cerr << "Ошибка загрузки:" << std::endl;

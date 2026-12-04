@@ -164,7 +164,7 @@ void SchedulerWindow::on_open_folder() {
 void SchedulerWindow::load_csv_dir(const std::string& dirname) {
     status_label->set_text("Загрузка данных из CSV...");
 
-    auto data = import_from_csv_dir(dirname);
+    auto data = csv_import::import_from_csv_dir(dirname);
 
     if (data.success) {
         teachers = std::move(data.teachers);

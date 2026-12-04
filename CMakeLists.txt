@@ -32,12 +32,12 @@ endif()
 # ============================================================
 set(LIB_SOURCES
     src/dll_main.cpp
+    src/csv_import.cpp
     # Добавьте сюда остальные .cpp файлы логики, если они есть, например:
     # src/scheduler_core.cpp
     # src/scheduler_fitness.cpp
     # src/scheduler_ga.cpp
     # src/data_parser.cpp
-    # src/csv_import.cpp
 )
 
 set(LIB_HEADERS
