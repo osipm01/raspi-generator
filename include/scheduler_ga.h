@@ -50,7 +50,9 @@ inline Individual repair_group_buildings(Individual ind, const SchedulerContext&
 
     // Группируем индексы занятий по (group_id, week, day).
     std::unordered_map<size_t, std::vector<int>> group_day_lessons;
-    for (size_t i = 0; i < ctx.lessons.size() && i < ind.size(); ++i) {
+    const int lesson_count2 = static_cast<int>(ctx.lessons.size());
+    const int ind_count2 = static_cast<int>(ind.size());
+    for (int i = 0; i < lesson_count2 && i < ind_count2; ++i) {
         const int slot = ind[i].slot;
         if (slot < 0 || slot >= TOTAL_SLOTS) continue;
         const int day_index = slot_day(ctx, slot);
@@ -201,7 +203,9 @@ inline Individual repair_conflicts(Individual ind, const SchedulerContext& ctx, 
         }
     };
 
-    for (size_t i = 0; i < ctx.lessons.size() && i < ind.size(); ++i) {
+    const int lesson_count3 = static_cast<int>(ctx.lessons.size());
+    const int ind_count3 = static_cast<int>(ind.size());
+    for (int i = 0; i < lesson_count3 && i < ind_count3; ++i) {
         const int slot = ind[i].slot;
         const int room_id = ind[i].room_id;
         if (slot < 0 || slot >= TOTAL_SLOTS) continue;
@@ -320,17 +324,18 @@ inline Individual repair_conflicts(Individual ind, const SchedulerContext& ctx, 
 // ==========================================================
 
 inline Individual random_individual(const SchedulerContext& ctx, std::mt19937& rng) {
-    Individual ind(ctx.lessons.size());
+    const int n = static_cast<int>(ctx.lessons.size());
+    Individual ind(n);
     std::uniform_int_distribution<int> dist_slot(0, TOTAL_SLOTS - 1);
 
-    for (size_t i = 0; i < ctx.lessons.size(); ++i) {
+    for (int i = 0; i < n; ++i) {
         const int slot = dist_slot(rng);
         const auto& suitable = ctx.suitable_rooms[i];
         if (suitable.empty()) {
             // Нет подходящих аудиторий — ставим любую (будет штраф capacity).
             ind[i] = {slot, 0};
         } else {
-            std::uniform_int_distribution<size_t> dist_room(0, suitable.size() - 1);
+            std::uniform_int_distribution<int> dist_room(0, static_cast<int>(suitable.size()) - 1);
             ind[i] = {slot, suitable[dist_room(rng)]};
         }
     }
@@ -361,8 +366,9 @@ inline void crossover(const Individual& p1, const Individual& p2,
 inline void mutate(Individual& ind, const SchedulerContext& ctx, double rate, std::mt19937& rng) {
     std::uniform_real_distribution<double> dist_prob(0.0, 1.0);
     std::uniform_int_distribution<int> dist_slot(0, TOTAL_SLOTS - 1);
+    const int n = static_cast<int>(ind.size());
 
-    for (size_t i = 0; i < ind.size(); ++i) {
+    for (int i = 0; i < n; ++i) {
         if (dist_prob(rng) >= rate) continue;
 
         if (dist_prob(rng) < 0.6) {

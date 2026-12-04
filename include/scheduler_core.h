@@ -79,14 +79,15 @@ private:
             group_id_to_size[g.id] = g.size;
         }
 
-        for (size_t i = 0; i < lessons.size(); ++i) {
+        const int lesson_count = static_cast<int>(lessons.size());
+        for (int i = 0; i < lesson_count; ++i) {
             const auto& lesson = lessons[i];
 
             // Группы пары берём напрямую из полей, а не из кэша Lesson:
             // контекст не зависит от того, вызвал ли вызывающий rebuild_group_ids().
             std::vector<int>& ids = lesson_group_ids[i];
             ids.clear();
-            ids.reserve(1 + lesson.extra_group_ids.size());
+            ids.reserve(1 + static_cast<size_t>(lesson.extra_group_ids.size()));
             ids.push_back(lesson.group_id);
             ids.insert(ids.end(), lesson.extra_group_ids.begin(), lesson.extra_group_ids.end());
 

@@ -19,12 +19,13 @@ namespace data_parser {
 inline std::string lower_utf8(std::string_view s) {
     std::string result;
     result.reserve(s.size());
-    for (size_t i = 0; i < s.size(); ) {
+    const int n = static_cast<int>(s.size());
+    for (int i = 0; i < n; ) {
         unsigned char c = static_cast<unsigned char>(s[i]);
         if (c < 0x80) {
             result += static_cast<char>(std::tolower(c));
             ++i;
-        } else if ((c & 0xE0) == 0xC0 && i + 1 < s.size()) {
+        } else if ((c & 0xE0) == 0xC0 && i + 1 < n) {
             unsigned int cp = ((c & 0x1F) << 6) |
                               (static_cast<unsigned char>(s[i + 1]) & 0x3F);
             if (cp >= 0x0410 && cp <= 0x042F) cp += 0x20;        // А-Я -> а-я
