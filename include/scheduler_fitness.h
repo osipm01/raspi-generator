@@ -27,8 +27,9 @@ inline FitnessResult evaluate(const Individual& individual, const SchedulerConte
     std::vector<std::vector<PersonDaySchedule>> teacher_day(ctx.teachers.size(), std::vector<PersonDaySchedule>(2 * DAYS));
     std::vector<std::vector<PersonDaySchedule>> group_day(ctx.groups.size(), std::vector<PersonDaySchedule>(2 * DAYS));
 
-    for (size_t i = 0; i < ctx.lessons.size(); ++i) {
-        if (i >= individual.size()) break;
+    const int lesson_count = static_cast<int>(ctx.lessons.size());
+    for (int i = 0; i < lesson_count; ++i) {
+        if (i >= static_cast<int>(individual.size())) break;
 
         const auto& lesson = ctx.lessons[i];
         const int slot = individual[i].slot;
@@ -152,7 +153,8 @@ inline FitnessResult evaluate(const Individual& individual, const SchedulerConte
                 std::vector<int> seen_ensembles;
                 seen_ensembles.reserve(day_sched.entries.size());
 
-                for (size_t j = 0; j + 1 < day_sched.entries.size(); ++j) {
+                const int n = static_cast<int>(day_sched.entries.size());
+                for (int j = 0; j + 1 < n; ++j) {
                     const int time_start = day_sched.entries[j].time;
                     const int ensemble_start = day_sched.entries[j].ensemble;
                     const int length_start = day_sched.entries[j].length;

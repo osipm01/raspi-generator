@@ -32,7 +32,9 @@ inline Individual repair_group_buildings(Individual ind, const SchedulerContext&
 
     std::vector<std::vector<bool>> room_busy(room_count, std::vector<bool>(time_slots, false));
 
-    for (size_t i = 0; i < ctx.lessons.size() && i < ind.size(); ++i) {
+    const int lesson_count = static_cast<int>(ctx.lessons.size());
+    const int ind_count = static_cast<int>(ind.size());
+    for (int i = 0; i < lesson_count && i < ind_count; ++i) {
         const int slot = ind[i].slot;
         const int room_id = ind[i].room_id;
         if (room_id < 0 || room_id >= room_count) continue;
