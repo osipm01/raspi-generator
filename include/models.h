@@ -17,14 +17,15 @@ struct Teacher {
 
     std::unordered_map<int, int> preferred_slots;
     std::optional<int> preferred_building;
-    std::unordered_set<int> allowed_buildings{0, 1, 2, 3, 4};
+    // Пустое множество означает «разрешены все корпуса».
+    std::unordered_set<int> allowed_buildings;
 
     Teacher() = default;
 
     Teacher(int id, std::string name,
             std::unordered_map<int, int> preferred_slots = {},
             std::optional<int> preferred_building = std::nullopt,
-            std::unordered_set<int> allowed_buildings = {0, 1, 2, 3, 4})
+            std::unordered_set<int> allowed_buildings = {})
         : id(id)
         , name(std::move(name))
         , preferred_slots(std::move(preferred_slots))
@@ -86,9 +87,10 @@ struct Lesson {
     ClassKind kind;
     std::vector<int> extra_group_ids;
 
-    // Кэш для group_ids() — избегает аллокации в hot path.
-    mutable std::vector<int> _group_ids_cache;
-    mutable bool _group_ids_dirty = true;
+    // Кэш всех групп пары (group_id + extra_group_ids).
+    // Строится явно методом rebuild_group_ids() и дальше только читается,
+    // поэтому безопасен при чтении из нескольких потоков.
+    std::vector<int> group_ids_cache;
 
     Lesson() = default;
 
@@ -105,24 +107,26 @@ struct Lesson {
         , needs_computer(needs_computer)
         , parity(parity)
         , kind(kind)
-        , extra_group_ids(std::move(extra_group_ids))
-        , _group_ids_dirty(true) {}
-
-    // Все группы пары — возвращает span без аллокации (кэширует результат).
-    std::span<const int> group_ids() const {
-        if (_group_ids_dirty) {
-            _group_ids_cache.clear();
-            _group_ids_cache.reserve(1 + extra_group_ids.size());
-            _group_ids_cache.push_back(group_id);
-            _group_ids_cache.insert(_group_ids_cache.end(), extra_group_ids.begin(), extra_group_ids.end());
-            _group_ids_dirty = false;
-        }
-        return _group_ids_cache;
+        , extra_group_ids(std::move(extra_group_ids)) {
+        rebuild_group_ids();
     }
 
-    // Индексы недель — без аллокации.
-    std::vector<int> weeks() const {
-        auto info = parity_weeks(parity);
-        return std::vector<int>(info.weeks.begin(), info.weeks.begin() + info.size);
+    // Перестраивает кэш групп. Вызывать после изменения group_id/extra_group_ids.
+    void rebuild_group_ids() {
+        group_ids_cache.clear();
+        group_ids_cache.reserve(1 + extra_group_ids.size());
+        group_ids_cache.push_back(group_id);
+        group_ids_cache.insert(group_ids_cache.end(),
+                               extra_group_ids.begin(), extra_group_ids.end());
+    }
+
+    // Все группы пары — span без аллокации.
+    std::span<const int> group_ids() const {
+        return group_ids_cache;
+    }
+
+    // Индексы недель — span на статическую таблицу, без аллокации.
+    std::span<const int> weeks() const {
+        return parity_weeks_span(parity);
     }
 };

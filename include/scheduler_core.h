@@ -8,6 +8,8 @@
 #include <string>
 #include <iostream>
 #include <array>
+#include <unordered_map>
+#include <unordered_set>
 #include "constants.h"
 #include "models.h"
 
@@ -24,7 +26,7 @@ using Individual = std::vector<Assignment>;
 // Статистика для отладки
 // ==========================================================
 struct FitnessResult {
-    int score;
+    int score = 0;
     int conflicts = 0;
     int capacity = 0;
     int computer = 0;
@@ -47,6 +49,7 @@ struct SchedulerContext {
 
     // Кэши
     std::vector<int> lesson_sizes;
+    std::vector<std::vector<int>> lesson_group_ids;
     std::vector<std::vector<int>> suitable_rooms;
     std::vector<std::vector<int>> rooms_by_ensemble;
     std::vector<int> comp_rooms;
@@ -68,6 +71,7 @@ struct SchedulerContext {
 private:
     void precompute() {
         lesson_sizes.resize(lessons.size());
+        lesson_group_ids.resize(lessons.size());
         suitable_rooms.resize(lessons.size());
 
         // Быстрый lookup group_id -> size
@@ -77,8 +81,17 @@ private:
 
         for (size_t i = 0; i < lessons.size(); ++i) {
             const auto& lesson = lessons[i];
+
+            // Группы пары берём напрямую из полей, а не из кэша Lesson:
+            // контекст не зависит от того, вызвал ли вызывающий rebuild_group_ids().
+            std::vector<int>& ids = lesson_group_ids[i];
+            ids.clear();
+            ids.reserve(1 + lesson.extra_group_ids.size());
+            ids.push_back(lesson.group_id);
+            ids.insert(ids.end(), lesson.extra_group_ids.begin(), lesson.extra_group_ids.end());
+
             int size = 0;
-            for (int gid : lesson.group_ids()) {
+            for (int gid : ids) {
                 auto it = group_id_to_size.find(gid);
                 if (it != group_id_to_size.end()) {
                     size += it->second;
@@ -86,24 +99,42 @@ private:
             }
             lesson_sizes[i] = size;
 
-            // Логика _suitable_rooms
+            const std::unordered_set<int>* allowed = nullptr;
+            if (lesson.teacher_id >= 0 &&
+                lesson.teacher_id < static_cast<int>(teachers.size())) {
+                const auto& set = teachers[lesson.teacher_id].allowed_buildings;
+                if (!set.empty()) allowed = &set;
+            }
+
+            auto is_allowed = [&](const Room& room) {
+                return allowed == nullptr || allowed->count(room.building) > 0;
+            };
+
+            // Логика _suitable_rooms: каскад ослаблений.
             bool need_pc = lesson.needs_computer;
             std::vector<int> base;
             for (const auto& room : rooms) {
-                if (room.capacity >= size && room.is_computer == need_pc) {
+                if (room.capacity >= size && room.is_computer == need_pc && is_allowed(room)) {
                     base.push_back(room.id);
                 }
             }
             if (base.empty() && !need_pc) {
                 for (const auto& room : rooms) {
-                    if (room.capacity >= size) base.push_back(room.id);
+                    if (room.capacity >= size && is_allowed(room)) base.push_back(room.id);
                 }
             }
             if (base.empty()) {
                 for (const auto& room : rooms) {
-                    if (room.is_computer == need_pc) base.push_back(room.id);
+                    if (room.is_computer == need_pc && is_allowed(room)) base.push_back(room.id);
                 }
             }
+            if (base.empty() && allowed != nullptr) {
+                for (const auto& room : rooms) {
+                    if (is_allowed(room)) base.push_back(room.id);
+                }
+            }
+            // Последний фолбэк: если в разрешённых корпусах вообще нет аудиторий,
+            // лучше поставить в любую со штрафом, чем оставить без аудитории.
             if (base.empty()) {
                 for (const auto& room : rooms) base.push_back(room.id);
             }
@@ -147,6 +178,11 @@ struct GeneratedData {
 inline GeneratedData generate_data(int teachers_count = 50, int groups_count = 40, int rooms_count = 30,
                                    double computer_lesson_share = 0.15, double alt_week_share = 0.25,
                                    double lecture_share = 0.35, int max_stream = 4, unsigned int seed = 42) {
+    GeneratedData data;
+    if (teachers_count <= 0 || groups_count <= 0 || rooms_count <= 0 || max_stream <= 0) {
+        return data;
+    }
+
     std::mt19937 rng(seed);
     std::uniform_int_distribution<int> dist_slots(0, TOTAL_SLOTS - 1);
     std::uniform_int_distribution<int> dist_pref(3, 5);
@@ -156,10 +192,10 @@ inline GeneratedData generate_data(int teachers_count = 50, int groups_count = 4
     std::uniform_real_distribution<double> dist_prob(0.0, 1.0);
     std::uniform_int_distribution<int> dist_lessons(1, 3);
     std::uniform_int_distribution<int> dist_stream(1, max_stream);
+    std::uniform_int_distribution<int> dist_group(0, groups_count - 1);
 
     const int cap_choices[] = {30, 60, 90, 150};
 
-    GeneratedData data;
     data.teachers.reserve(teachers_count);
     data.groups.reserve(groups_count);
     data.rooms.reserve(rooms_count);
@@ -190,8 +226,8 @@ inline GeneratedData generate_data(int teachers_count = 50, int groups_count = 4
         r.building = i % 5;
         r.capacity = cap_choices[dist_capacity_choice(rng)];
         r.is_computer = ((i / 5) % 5) == 0;
-        r.ensemble = (r.building == 0 || r.building == 1) ? 0 :
-                     (r.building == 2) ? 2 : 3;
+        int ens = building_ensemble_id(r.building);
+        r.ensemble = ens >= 0 ? ens : r.building;
         data.rooms.push_back(std::move(r));
     }
 
@@ -238,8 +274,9 @@ inline GeneratedData generate_data(int teachers_count = 50, int groups_count = 4
                 }
             } else {
                 l.kind = dist_prob(rng) < 0.5 ? ClassKind::Practice : ClassKind::Lab;
-                l.group_id = data.groups[dist_slots(rng) % groups_count].id;
+                l.group_id = data.groups[dist_group(rng)].id;
             }
+            l.rebuild_group_ids();
             data.lessons.push_back(std::move(l));
         }
     }

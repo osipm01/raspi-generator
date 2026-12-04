@@ -10,7 +10,11 @@ SchedulerWindow::SchedulerWindow(const Glib::RefPtr<Gtk::Application>& app)
     show_all_children();
 }
 
-SchedulerWindow::~SchedulerWindow() = default;
+SchedulerWindow::~SchedulerWindow() {
+    progress_pulse_conn.disconnect();
+    // Дожидаемся фонового потока, чтобы он не обращался к уничтоженному this.
+    if (ga_thread.joinable()) ga_thread.join();
+}
 
 void SchedulerWindow::setup_ui() {
     // Главный контейнер
@@ -220,18 +224,20 @@ void SchedulerWindow::on_run_ga() {
         return;
     }
 
-    if (is_running) {
+    if (is_running.exchange(true)) {
         Gtk::MessageDialog dialog(*this, "Алгоритм уже работает", false, Gtk::MESSAGE_WARNING);
         dialog.set_secondary_text("Дождитесь завершения текущего вычисления.");
         dialog.run();
         return;
     }
 
+    // Предыдущий поток мог завершиться — освобождаем его ресурсы.
+    if (ga_thread.joinable()) ga_thread.join();
+
     int pop_size = static_cast<int>(population_size_spin->get_value());
     int generations = static_cast<int>(generations_spin->get_value());
     unsigned int seed = static_cast<unsigned int>(seed_spin->get_value());
 
-    is_running = true;
     status_label->set_text("⏳ Запуск генетического алгоритма... (это может занять время)");
     progress_bar->set_fraction(0.0);
     progress_bar->set_text("Вычисление...");
@@ -245,9 +251,10 @@ void SchedulerWindow::on_run_ga() {
         return true; // Продолжать пульсировать
     }, 100);
 
-    std::thread([this, pop_size, generations, seed]() {
+    ga_thread = std::thread([this, pop_size, generations, seed]() {
         try {
-            // Копируем данные для безопасности потока
+            // UI заблокирован (set_sensitive(false)), поэтому данные не меняются,
+            // пока контекст держит ссылки на них.
             SchedulerContext ctx(teachers, groups, rooms, lessons);
             auto ga_res = run_ga(ctx, pop_size, generations, 4, 0.05, seed, false);
 
@@ -277,7 +284,7 @@ void SchedulerWindow::on_run_ga() {
                 dialog.run();
             });
         }
-    }).detach();
+    });
 }
 
 void SchedulerWindow::update_results(const GAResult& ga_res) {

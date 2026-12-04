@@ -2,6 +2,7 @@
 
 #include <string_view>
 #include <array>
+#include <span>
 
 // ==========================================================
 // Базовые размеры
@@ -35,6 +36,22 @@ inline constexpr ParityWeeksInfo parity_weeks(Parity p) {
         case Parity::Even: return { {1},    1 };
         default:           return { {},     0 };
     }
+}
+
+// Статическая таблица недель для возврата span без аллокации.
+// Индекс — значение Parity (Both=0, Odd=1, Even=2).
+inline constexpr std::array<std::array<int, 2>, 3> PARITY_WEEKS_TABLE = {{
+    {{0, 1}},  // Both
+    {{0, 0}},  // Odd
+    {{1, 0}}   // Even
+}};
+inline constexpr std::array<int, 3> PARITY_WEEKS_SIZE = {{2, 1, 1}};
+
+inline constexpr std::span<const int> parity_weeks_span(Parity p) {
+    const size_t index = static_cast<size_t>(p);
+    if (index >= PARITY_WEEKS_SIZE.size()) return {};
+    return { PARITY_WEEKS_TABLE[index].data(),
+             static_cast<size_t>(PARITY_WEEKS_SIZE[index]) };
 }
 
 inline constexpr std::string_view parity_label(Parity p) {

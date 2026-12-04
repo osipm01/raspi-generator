@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include <atomic>
+#include <thread>
 #include <filesystem>
 
 #include "scheduler_ga.h"
@@ -67,6 +68,7 @@ private:
 
     // --- Состояние ---
     std::atomic<bool> is_running{false};
+    std::thread ga_thread;
     sigc::connection progress_pulse_conn;
 
     // --- Методы ---

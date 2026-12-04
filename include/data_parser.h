@@ -4,12 +4,40 @@
 #include <string_view>
 #include <vector>
 #include <unordered_map>
+#include <unordered_set>
 #include <regex>
 #include <algorithm>
 #include <sstream>
+#include <cctype>
+#include <utility>
 #include "constants.h"
 
 namespace data_parser {
+
+// Приведение к нижнему регистру с корректной обработкой UTF-8 кириллицы.
+// std::tolower по байтам не меняет регистр символов вне ASCII.
+inline std::string lower_utf8(std::string_view s) {
+    std::string result;
+    result.reserve(s.size());
+    for (size_t i = 0; i < s.size(); ) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        if (c < 0x80) {
+            result += static_cast<char>(std::tolower(c));
+            ++i;
+        } else if ((c & 0xE0) == 0xC0 && i + 1 < s.size()) {
+            unsigned int cp = ((c & 0x1F) << 6) |
+                              (static_cast<unsigned char>(s[i + 1]) & 0x3F);
+            if (cp >= 0x0410 && cp <= 0x042F) cp += 0x20;        // А-Я -> а-я
+            else if (cp == 0x0401) cp = 0x0451;                  // Ё -> ё
+            result += static_cast<char>(0xC0 | (cp >> 6));
+            result += static_cast<char>(0x80 | (cp & 0x3F));
+            i += 2;
+        } else {
+            result += s[i++];
+        }
+    }
+    return result;
+}
 
 // Нормализация строки: lowercase, замена ё на е, сжатие пробелов
 inline std::string normalize(std::string_view s) {
@@ -45,6 +73,11 @@ inline std::string normalize(std::string_view s) {
     return compressed;
 }
 
+// Ключ для сравнения пользовательских строк: UTF-8 lowercase + normalize.
+inline std::string normalize_key(std::string_view s) {
+    return normalize(lower_utf8(s));
+}
+
 // Парсинг предпочтений времени: "Пн 1, Ср 3-4, Пт 2:5" -> {slot: weight}
 inline std::pair<std::unordered_map<int, int>, std::vector<std::string>> parse_preferred_slots(
     const std::string& text, const std::string& where) {
@@ -58,8 +91,10 @@ inline std::pair<std::unordered_map<int, int>, std::vector<std::string>> parse_p
     }
 
     // Кэшированные регулярки — компилируются один раз.
+    // Разделитель диапазона — дефис или пробел, вес — через двоеточие.
     static std::regex part_re(R"([;,])");
-    static std::regex slot_re(R"(([^\d\s]+)\s*(\d+)(?:\s*(\d+))?(?:\s*:\s*(\d))?)");
+    static std::regex slot_re(
+        R"(([^\d\s]+)\s*(\d{1,2})(?:(?:\s*[-–—]\s*|\s+)(\d{1,2}))?(?:\s*:\s*(\d{1,2}))?)");
 
     std::sregex_token_iterator iter(text.begin(), text.end(), part_re, -1);
     std::sregex_token_iterator end;
@@ -78,9 +113,17 @@ inline std::pair<std::unordered_map<int, int>, std::vector<std::string>> parse_p
             }
 
             int d = days[day_name];
-            int a = std::stoi(match[2].str());
-            int b = match[3].matched ? std::stoi(match[3].str()) : a;
-            int w = match[4].matched ? std::stoi(match[4].str()) : 4;
+            int a = 0;
+            int b = 0;
+            int w = 0;
+            try {
+                a = std::stoi(match[2].str());
+                b = match[3].matched ? std::stoi(match[3].str()) : a;
+                w = match[4].matched ? std::stoi(match[4].str()) : 4;
+            } catch (const std::exception&) {
+                errors.push_back(where + ": \"" + part + "\" — число вне диапазона");
+                continue;
+            }
 
             if (a < 1 || b > SLOTS_PER_DAY || a > b || w < 1 || w > 5) {
                 errors.push_back(where + ": \"" + part + "\" — пары 1.." +
